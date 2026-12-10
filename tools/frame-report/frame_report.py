@@ -10,7 +10,7 @@ import statistics
 HOST = {
     "ms": r"fps, ([\d.]+) ms/frame",
     "prep": r"\(([\d.]+) ms preparing",
-    "gpu_ms": r"; ([\d.]+) ms on the GPU",
+    "gpu_wait_ms": r"; ([\d.]+) ms on the GPU",
     "gpu_busy_pct": r"the card about ([\d.]+)% busy",
     "draws": r"(\d+) draws/frame",
     "dropped": r"dropped per frame: ([\d.]+)",
@@ -109,7 +109,7 @@ def summarize(rows):
         )
 
     metrics = {k: average(k) for k in (*HOST, *CARD)}
-    gpu_times = window_values("gpu_ms")
+    gpu_waits = window_values("gpu_wait_ms")
     gpu_busy = window_values("gpu_busy_pct")
     return dict(
         start=rows[0]["utc"],
@@ -118,9 +118,9 @@ def summarize(rows):
         frames=sum(r["frames"] for r in rows),
         fps=round(1000 / metrics["ms"], 2),
         median_window_p95=statistics.median(r["p95"] for r in rows),
-        median_window_gpu_ms=statistics.median(gpu_times) if gpu_times else None,
-        p95_window_gpu_ms=window_percentile("gpu_ms", 0.95),
-        peak_window_gpu_ms=max(gpu_times, default=None),
+        median_window_gpu_wait_ms=statistics.median(gpu_waits) if gpu_waits else None,
+        p95_window_gpu_wait_ms=window_percentile("gpu_wait_ms", 0.95),
+        peak_window_gpu_wait_ms=max(gpu_waits, default=None),
         median_window_gpu_busy_pct=statistics.median(gpu_busy) if gpu_busy else None,
         p95_window_gpu_busy_pct=window_percentile("gpu_busy_pct", 0.95),
         peak_window_gpu_busy_pct=max(gpu_busy, default=None),
