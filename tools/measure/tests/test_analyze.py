@@ -239,6 +239,28 @@ class AnalyzeTests(unittest.TestCase):
         _, report, _, _ = self.run_case()
         self.assertEqual(report["host"]["gpu"], "Test GPU")
 
+    def test_gpu_facts_use_the_driver_from_the_capture(self):
+        # The machine analyzing the logs has Test GPU on driver 551.86.
+        for name, vendor, version, expected in (
+            ("AMD Radeon RX 7900 XT", "0x1002", "32.0.32029.2010", "32.0.32029.2010"),
+            ("Test GPU", "0x10de", "32.0.16.2101 (NVIDIA 621.01)", "621.01"),
+            ("Test GPU", "0x10de", "version not given by the system", None),
+        ):
+            with self.subTest(name=name, version=version):
+                card = (f"gpu            {name} (vendor {vendor}, device 0x1234), driver {version}, "
+                        "4096 MB of its own memory, budget not given by the system\n")
+                trace = f"INFO host device: selected high-performance adapter adapter={name} vendor={vendor}\n"
+                for log in (card, card + trace, trace + card):
+                    _, report, _, _ = self.run_case(log_text=log + support.GOOD_LOG)
+                    self.assertEqual((report["host"]["gpu"], report["host"]["driver"]), (name, expected))
+
+    def test_driver_facts_do_not_cross_a_change_of_adapter(self):
+        old = ("gpu            Old GPU (vendor 0x1002, device 0x1234), driver 1.2.3.4, "
+               "4096 MB of its own memory, budget not given by the system\n")
+        later = "INFO host device: selected high-performance adapter adapter=New GPU vendor=0x10de\n"
+        _, report, _, _ = self.run_case(log_text=old + later + support.GOOD_LOG)
+        self.assertEqual((report["host"]["gpu"], report["host"]["driver"]), ("New GPU", None))
+
     # -- fail: crash / device removal ---------------------------------------
 
     def test_crash_in_log(self):
