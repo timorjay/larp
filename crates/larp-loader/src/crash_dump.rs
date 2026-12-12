@@ -349,8 +349,29 @@ fn prune(folder: &Path, keep: usize) {
 mod tests {
     use super::*;
 
-    // DbgHelp is single-threaded, including across independent test folders.
-    static DUMP_LOCK: Mutex<()> = Mutex::new(());
+    // DbgHelp walks the whole process. A lock around the three writers
+    // can't keep threads of unrelated tests alive while it does so.
+    fn ran_in_child() -> bool {
+        const CHILD: &str = "DUMP_TEST_CHILD";
+        let thread = std::thread::current();
+        let test = thread.name().expect("this test's name");
+        if std::env::var(CHILD).as_deref() == Ok(test) {
+            return false;
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test, "--test-threads=1"])
+            .env(CHILD, test)
+            .output()
+            .unwrap();
+        // An exact filter matching zero tests also exits successfully.
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("test result: ok. 1 passed;"),
+            "{test} ({}):\n{stdout}\n{}",
+            output.status, String::from_utf8_lossy(&output.stderr),
+        );
+        true
+    }
 
     #[test]
     fn kinds() {
@@ -373,7 +394,7 @@ mod tests {
     /// minidump file ("MDMP").
     #[test]
     fn writes_a_minidump() {
-        let _guard = DUMP_LOCK.lock().unwrap();
+        if ran_in_child() { return; }
         let dir = folder("write");
         // SAFETY: no exception pointers.
         let (path, size) = unsafe { write_to(&dir, Kind::Small, GetCurrentThreadId(), std::ptr::null()) }.unwrap();
@@ -389,7 +410,7 @@ mod tests {
     /// On the parked thread, naming this one, as often as asked.
     #[test]
     fn writes_on_its_own_thread() {
-        let _guard = DUMP_LOCK.lock().unwrap();
+        if ran_in_child() { return; }
         let dir = folder("thread");
         let worker = Worker::start(dir.clone(), Kind::Small).unwrap();
         for _ in 0..2 {
@@ -433,7 +454,7 @@ mod tests {
     /// thread still finishes and names its file.
     #[test]
     fn waits_a_bounded_time() {
-        let _guard = DUMP_LOCK.lock().unwrap();
+        if ran_in_child() { return; }
         let dir = folder("bounded");
         let worker = Worker::start(dir.clone(), Kind::Small).unwrap();
         // The worker must publish its result before signaling done.
