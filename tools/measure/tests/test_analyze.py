@@ -156,6 +156,26 @@ class AnalyzeTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertAlmostEqual(times[-1] - times[0], 300.0, places=6)
 
+    def test_qpc_time_ms_capture_uses_the_present_span(self):
+        # The presents span 10 s. CPU starts mark a different event and
+        # need not span exactly the same interval.
+        csv_text = (
+            "TimeInSeconds,MsBetweenPresents,CPUStartQPCTimeInMs\n"
+            "25,NA,50000\n"
+            "5025,5000,54990\n"
+            "10025,5000,59980\n"
+        )
+        summary = support.make_summary(measure_sec=30, seconds=30)
+        code, report, _, _ = self.run_case(summary=summary, csv_text=csv_text)
+        self.assertEqual(code, 2)
+        self.assertIn("incomplete_timing", report["flags"])
+        self.assertAlmostEqual(report["capture"]["seconds"], 10.0)
+
+        summary = support.make_summary(measure_sec=10, seconds=0)
+        code, report, _, _ = self.run_case(summary=summary, csv_text=csv_text)
+        self.assertEqual(code, 0)
+        self.assertAlmostEqual(report["capture"]["seconds"], 10.0)
+
     def test_v1_timeinseconds_axis(self):
         # --v1_metrics CSV: TimeInSeconds.
         csv_text = support.make_csv([500.0] * 600, header=support.CSV_HEADER_V1, time_unit="s")

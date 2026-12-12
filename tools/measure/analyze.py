@@ -410,8 +410,12 @@ def parse_csv_text(text: str):
     interval_col = interval_cols[0]
     time_col = None
     time_scale = 1.0
+    # Some PresentMon builds label millisecond present stamps TimeInSeconds
+    # under --qpc_time_ms. The companion CPU column distinguishes that
+    # format from --v1_metrics, where TimeInSeconds really is seconds.
+    seconds_scale = 0.001 if "cpustartqpctimeinms" in header else 1.0
     for name, scale in (
-        ("timeinseconds", 1.0),
+        ("timeinseconds", seconds_scale),
         ("cpustarttimeinms", 0.001),
         ("cpustarttime", 0.001),
         ("timeinms", 0.001),
