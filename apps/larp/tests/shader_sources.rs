@@ -1,6 +1,43 @@
 #[path = "../build_support/shader_sources.rs"]
 mod shader_sources;
 
+/// Cargo may run the same build-script executable in two checkouts sharing
+/// a target directory. Empty source sets need no dxc or game data.
+#[test]
+#[ignore = "runs two offline Cargo builds with a shared target directory"]
+fn reused_build_script_uses_the_running_checkout() {
+    use std::{env, fs, process::Command};
+
+    let temp = env::temp_dir().canonicalize().unwrap();
+    let root = temp.join(format!("larp-shader-checkouts-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let script = env::current_dir().unwrap().join("build.rs");
+    let manifest = format!(
+        "[package]\nname='shader-probe'\nversion='0.0.0'\nedition='2024'\nbuild={script:?}\n"
+    );
+    for name in ["first", "second"] {
+        let package = root.join(name).join("apps/larp");
+        fs::create_dir_all(package.join("src")).unwrap();
+        fs::create_dir_all(root.join(name).join("shaders/replace")).unwrap();
+        fs::write(package.join("src/main.rs"), "fn main() {}").unwrap();
+        fs::write(package.join("Cargo.toml"), &manifest).unwrap();
+    }
+    let builds = ["first", "second"].map(|name| {
+        let checkout = root.join(name);
+        let status = Command::new(env!("CARGO"))
+            .args(["check", "--offline", "--quiet"])
+            .current_dir(checkout.join("apps/larp"))
+            .env("CARGO_TARGET_DIR", root.join("shared"))
+            .env("LARP_BUILD", name) // Rerun the script without recompiling it.
+            .status()
+            .unwrap();
+        (status.success(), checkout.join("target/shader-replace").is_dir())
+    });
+    assert_eq!(root.canonicalize().unwrap().parent(), Some(temp.as_path()));
+    fs::remove_dir_all(root).unwrap();
+    assert_eq!(builds, [(true, true); 2], "(build succeeded, local replacement output exists)");
+}
+
 #[test]
 fn missing_replacement_sources_are_an_error() {
     let root = std::env::temp_dir().join(format!(

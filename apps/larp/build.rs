@@ -229,7 +229,9 @@ fn parallel_jobs() -> usize {
 }
 
 fn replacements() -> Vec<String> {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    // Cargo runs us in the current package. A shared target directory can
+    // reuse a build script compiled in a different checkout.
+    let repo = Path::new("../..");
     let shaders = repo.join("shaders");
     let sources = shaders.join("replace");
     let out = repo.join("target").join("shader-replace");
@@ -277,7 +279,7 @@ fn replacements() -> Vec<String> {
     if compiler.is_file() {
         include = include.max(modified(&compiler));
     }
-    include = include.max(modified(&Path::new(env!("CARGO_MANIFEST_DIR")).join("build.rs")));
+    include = include.max(modified(Path::new("build.rs")));
     let mut failed: Vec<String> = Vec::new();
     let mut built = Vec::new();
     let mut jobs: Vec<(&Path, PathBuf, &'static str, Option<u32>, &'static str, bool)> = Vec::new();
